@@ -361,6 +361,26 @@ const ImsasSolicitudes = {
   }
 };
 
+// ─── Artes ───────────────────────────────────────────────────────────────────
+
+const ImsasArtes = {
+  /** @param {{ empresaId?, marcaId?, productoId?, soloVigentes?, page?, size? }} params */
+  listar(params = {}) {
+    const q = new URLSearchParams();
+    if (params.empresaId)                q.set('empresaId',    params.empresaId);
+    if (params.marcaId)                  q.set('marcaId',      params.marcaId);
+    if (params.productoId)               q.set('productoId',   params.productoId);
+    if (params.soloVigentes !== undefined) q.set('soloVigentes', params.soloVigentes);
+    q.set('page', params.page ?? 0);
+    q.set('size', params.size ?? 20);
+    return imsasApi(`/artes?${q}`);
+  },
+
+  obtener(id) {
+    return imsasApi(`/artes/${id}`);
+  }
+};
+
 // ─── Utilidades UI ───────────────────────────────────────────────────────────
 
 /**
