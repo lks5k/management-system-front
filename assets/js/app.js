@@ -12,6 +12,20 @@
 
 const IMSAS_SESSION_KEY = 'imsas_session';
 
+// ─── Validación de formularios (regex compartidas) ───────────────────────────
+
+const IMSAS_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const IMSAS_TELEFONO_CO_REGEX = /^(3\d{9}|60\d{8})$/;
+
+/**
+ * Antepone https:// a una URL si no trae protocolo. Cadena vacía se retorna igual.
+ */
+function imsasNormalizarUrl(url) {
+  const valor = (url ?? '').trim();
+  if (!valor) return valor;
+  return /^https?:\/\//i.test(valor) ? valor : `https://${valor}`;
+}
+
 // ─── Gestión de sesión ───────────────────────────────────────────────────────
 
 /**

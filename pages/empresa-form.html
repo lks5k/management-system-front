@@ -31,30 +31,102 @@
     form: {
       tipoDocumento: 'NIT',
       numeroDocumento: '',
+      digitoVerificacion: null,
       razonSocial: '',
       tipoEmpresa: '',
+      tipoEmpresaOtro: '',
       direccion: '',
       paisId: '',
       pais: '',
       departamento: '',
       ciudad: '',
+      telefonoIndicativo: '+57',
       telefono: '',
       sitioWeb: '',
-      diaCierreContable: null
+      diaCierreContable: null,
+      emailEmpresa: '',
+      emailFacturacion: '',
+      mismoEmailFacturacion: false
     },
     errors: {},
+    calcularDigitoVerificacionSugerido() {
+      const nit = (this.form.numeroDocumento || '').replace(/\D/g, '');
+      if (!nit) return;
+      const pesos = [3,7,13,17,19,23,29,37,41,43,47,53,59,67,71];
+      let suma = 0;
+      for (let i = 0; i < nit.length && i < pesos.length; i++) {
+        suma += parseInt(nit[nit.length - 1 - i], 10) * pesos[i];
+      }
+      const resto = suma % 11;
+      this.form.digitoVerificacion = resto < 2 ? resto : 11 - resto;
+    },
     validate() {
       this.errors = {};
-      if (!this.form.tipoDocumento)        this.errors.tipoDocumento = 'Requerido';
-      if (!this.form.numeroDocumento.trim()) this.errors.numeroDocumento = 'El número de documento es requerido';
-      else if (this.form.numeroDocumento.trim().length > 30) this.errors.numeroDocumento = 'Máximo 30 caracteres';
-      if (!this.form.razonSocial.trim())   this.errors.razonSocial = 'La razón social es requerida';
-      else if (this.form.razonSocial.trim().length > 200) this.errors.razonSocial = 'Máximo 200 caracteres';
-      if (!this.form.tipoEmpresa)          this.errors.tipoEmpresa = 'Requerido';
-      if (this.form.direccion && this.form.direccion.length > 200) this.errors.direccion = 'Máximo 200 caracteres';
-      if (this.form.telefono && this.form.telefono.length > 30)    this.errors.telefono  = 'Máximo 30 caracteres';
-      if (this.form.sitioWeb && this.form.sitioWeb.length > 200)   this.errors.sitioWeb  = 'Máximo 200 caracteres';
+
+      if (!this.form.tipoDocumento) this.errors.tipoDocumento = 'Requerido';
+
+      const nd = this.form.numeroDocumento.trim();
+      if (!nd) this.errors.numeroDocumento = 'El número de documento es requerido';
+      else if (nd.length < 6 || nd.length > 15) this.errors.numeroDocumento = 'Debe tener entre 6 y 15 caracteres';
+      else if (this.form.tipoDocumento === 'PASAPORTE') {
+        if (!/^[A-Za-z0-9]+$/.test(nd)) this.errors.numeroDocumento = 'Solo letras y números';
+      } else if (!/^\d+$/.test(nd)) {
+        this.errors.numeroDocumento = 'Solo dígitos para este tipo de documento';
+      }
+
+      if (this.form.tipoDocumento === 'NIT') {
+        if (this.form.digitoVerificacion === null || this.form.digitoVerificacion === '') {
+          this.errors.digitoVerificacion = 'Requerido para NIT';
+        } else {
+          const dv = parseInt(this.form.digitoVerificacion, 10);
+          if (isNaN(dv) || dv < 0 || dv > 9) this.errors.digitoVerificacion = 'Debe ser un dígito entre 0 y 9';
+        }
+      }
+
+      const rs = this.form.razonSocial.trim();
+      if (!rs) this.errors.razonSocial = 'La razón social es requerida';
+      else if (rs.length < 3 || rs.length > 200) this.errors.razonSocial = 'Debe tener entre 3 y 200 caracteres';
+
+      if (!this.form.tipoEmpresa) this.errors.tipoEmpresa = 'Requerido';
+      if (this.form.tipoEmpresa === 'OTRO') {
+        const otro = this.form.tipoEmpresaOtro.trim();
+        if (!otro) this.errors.tipoEmpresaOtro = 'Requerido cuando el tipo es Otro';
+        else if (otro.length < 6 || otro.length > 40) this.errors.tipoEmpresaOtro = 'Debe tener entre 6 y 40 caracteres';
+      }
+
+      if (!this.form.direccion.trim()) this.errors.direccion = 'La dirección es requerida';
+      else if (this.form.direccion.length > 200) this.errors.direccion = 'Máximo 200 caracteres';
+
+      if (!this.form.ciudad) this.errors.ciudad = 'La ciudad es requerida';
+      if (!this.form.departamento) this.errors.departamento = 'El departamento es requerido';
+
+      const tel = this.form.telefono.replace(/[\s\-()]/g, '');
+      if (!tel) this.errors.telefono = 'El teléfono es requerido';
+      else if (!this.form.telefonoIndicativo || this.form.telefonoIndicativo === '+57') {
+        if (!IMSAS_TELEFONO_CO_REGEX.test(tel)) this.errors.telefono = 'Formato inválido para +57 (celular: 3XXXXXXXXX, fijo: 60XXXXXXXX)';
+      } else if (!/^\d{6,15}$/.test(tel)) {
+        this.errors.telefono = 'Solo dígitos, entre 6 y 15 caracteres';
+      }
+
+      const indicativo = (this.form.telefonoIndicativo || '').trim();
+      if (indicativo && !/^\+\d{1,4}$/.test(indicativo)) {
+        this.errors.telefonoIndicativo = 'Debe ser "+" seguido de 1 a 4 dígitos';
+      }
+
+      if (this.form.sitioWeb && this.form.sitioWeb.trim()) {
+        this.form.sitioWeb = imsasNormalizarUrl(this.form.sitioWeb);
+        if (this.form.sitioWeb.length > 200) this.errors.sitioWeb = 'Máximo 200 caracteres';
+        else if (!/^https?:\/\/[^\s]+\.[^\s]+$/i.test(this.form.sitioWeb)) this.errors.sitioWeb = 'URL inválida';
+      }
+
       if (!this.form.pais) this.errors.pais = 'Selecciona un país';
+
+      if (!this.form.emailEmpresa.trim()) this.errors.emailEmpresa = 'El correo de la empresa es requerido';
+      else if (!IMSAS_EMAIL_REGEX.test(this.form.emailEmpresa.trim())) this.errors.emailEmpresa = 'Formato de correo inválido';
+
+      if (!this.form.emailFacturacion.trim()) this.errors.emailFacturacion = 'El correo de facturación es requerido';
+      else if (!IMSAS_EMAIL_REGEX.test(this.form.emailFacturacion.trim())) this.errors.emailFacturacion = 'Formato de correo inválido';
+
       if (this.form.diaCierreContable !== null && this.form.diaCierreContable !== '') {
         const dia = parseInt(this.form.diaCierreContable, 10);
         if (isNaN(dia) || dia < 1 || dia > 31) this.errors.diaCierreContable = 'Debe ser un día entre 1 y 31';
@@ -120,18 +192,24 @@
         try {
           const emp = await ImsasEmpresas.obtener(this.empresaId);
           this.form = {
-            tipoDocumento:     emp.tipoDocumento,
-            numeroDocumento:   emp.numeroDocumento,
-            razonSocial:       emp.razonSocial,
-            tipoEmpresa:       emp.tipoEmpresa,
-            direccion:         emp.direccion          ?? '',
-            paisId:            '',
-            pais:              emp.pais               ?? '',
-            departamento:      emp.departamento       ?? '',
-            ciudad:            emp.ciudad             ?? '',
-            telefono:          emp.telefono           ?? '',
-            sitioWeb:          emp.sitioWeb           ?? '',
-            diaCierreContable: emp.diaCierreContable  ?? null
+            tipoDocumento:        emp.tipoDocumento,
+            numeroDocumento:      emp.numeroDocumento,
+            digitoVerificacion:   emp.digitoVerificacion    ?? null,
+            razonSocial:          emp.razonSocial,
+            tipoEmpresa:          emp.tipoEmpresa,
+            tipoEmpresaOtro:      emp.tipoEmpresaOtro       ?? '',
+            direccion:            emp.direccion             ?? '',
+            paisId:               '',
+            pais:                 emp.pais                  ?? '',
+            departamento:         emp.departamento          ?? '',
+            ciudad:               emp.ciudad                ?? '',
+            telefonoIndicativo:   emp.telefonoIndicativo    ?? '+57',
+            telefono:             emp.telefono              ?? '',
+            sitioWeb:             emp.sitioWeb              ?? '',
+            diaCierreContable:    emp.diaCierreContable     ?? null,
+            emailEmpresa:         emp.emailEmpresa          ?? '',
+            emailFacturacion:     emp.emailFacturacion      ?? '',
+            mismoEmailFacturacion: false
           };
 
           // Reconstruir cascada a partir de los valores guardados
@@ -275,10 +353,20 @@
               <div>
                 <label class="input-label">Número de documento <span style="color:#EF4444;">*</span></label>
                 <input type="text" x-model="form.numeroDocumento" :class="errors.numeroDocumento ? 'error' : ''" class="input-field"
-                       placeholder="000.000.000-0" maxlength="30"
+                       placeholder="000.000.000-0" maxlength="15"
+                       @blur="if (form.tipoDocumento === 'NIT') calcularDigitoVerificacionSugerido()"
                        onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
                 <p x-show="errors.numeroDocumento" x-text="errors.numeroDocumento" class="text-xs mt-1.5" style="color:#EF4444;"></p>
                 <p class="text-xs mt-1" style="color:#9CA3AF;" x-show="!errors.numeroDocumento">Debe ser único en el sistema (RN-04)</p>
+              </div>
+
+              <div x-show="form.tipoDocumento === 'NIT'" x-cloak>
+                <label class="input-label">Dígito de verificación <span style="color:#EF4444;">*</span></label>
+                <input type="number" min="0" max="9" x-model.number="form.digitoVerificacion"
+                       :class="errors.digitoVerificacion ? 'error' : ''" class="input-field"
+                       onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                <p x-show="errors.digitoVerificacion" x-text="errors.digitoVerificacion" class="text-xs mt-1.5" style="color:#EF4444;"></p>
+                <p x-show="!errors.digitoVerificacion" class="text-xs mt-1" style="color:#9CA3AF;">Sugerido automáticamente (módulo 11), editable</p>
               </div>
 
               <div>
@@ -303,8 +391,16 @@
                 <p x-show="errors.tipoEmpresa" x-text="errors.tipoEmpresa" class="text-xs mt-1.5" style="color:#EF4444;"></p>
               </div>
 
+              <div x-show="form.tipoEmpresa === 'OTRO'" x-cloak>
+                <label class="input-label">Especifique tipo de empresa <span style="color:#EF4444;">*</span></label>
+                <input type="text" x-model="form.tipoEmpresaOtro" :class="errors.tipoEmpresaOtro ? 'error' : ''" class="input-field"
+                       maxlength="40"
+                       onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                <p x-show="errors.tipoEmpresaOtro" x-text="errors.tipoEmpresaOtro" class="text-xs mt-1.5" style="color:#EF4444;"></p>
+              </div>
+
               <div class="md:col-span-2">
-                <label class="input-label">Dirección</label>
+                <label class="input-label">Dirección <span style="color:#EF4444;">*</span></label>
                 <input type="text" x-model="form.direccion" :class="errors.direccion ? 'error' : ''" class="input-field"
                        placeholder="Calle, carrera, número..." maxlength="200"
                        onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
@@ -312,10 +408,16 @@
               </div>
 
               <div>
-                <label class="input-label">Teléfono</label>
-                <input type="tel" x-model="form.telefono" :class="errors.telefono ? 'error' : ''" class="input-field"
-                       placeholder="+57 X XXX XXXX" maxlength="30"
-                       onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                <label class="input-label">Teléfono <span style="color:#EF4444;">*</span></label>
+                <div class="flex gap-2">
+                  <input type="text" x-model="form.telefonoIndicativo" :class="errors.telefonoIndicativo ? 'error' : ''" class="input-field" style="max-width:5.5rem;"
+                         placeholder="+57" maxlength="5"
+                         onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                  <input type="tel" x-model="form.telefono" :class="errors.telefono ? 'error' : ''" class="input-field flex-1"
+                         placeholder="3001234567" maxlength="15"
+                         onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                </div>
+                <p x-show="errors.telefonoIndicativo" x-text="errors.telefonoIndicativo" class="text-xs mt-1.5" style="color:#EF4444;"></p>
                 <p x-show="errors.telefono" x-text="errors.telefono" class="text-xs mt-1.5" style="color:#EF4444;"></p>
               </div>
 
@@ -323,6 +425,7 @@
                 <label class="input-label">Sitio web</label>
                 <input type="url" x-model="form.sitioWeb" :class="errors.sitioWeb ? 'error' : ''" class="input-field"
                        placeholder="https://empresa.com" maxlength="200"
+                       @blur="form.sitioWeb = imsasNormalizarUrl(form.sitioWeb)"
                        onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
                 <p x-show="errors.sitioWeb" x-text="errors.sitioWeb" class="text-xs mt-1.5" style="color:#EF4444;"></p>
               </div>
@@ -342,9 +445,9 @@
               </div>
 
               <div>
-                <label class="input-label">Departamento / Estado</label>
+                <label class="input-label">Departamento / Estado <span style="color:#EF4444;">*</span></label>
                 <select x-model="form.departamento" @change="onDepartamentoChange()"
-                        :disabled="!form.paisId" class="input-field"
+                        :disabled="!form.paisId" :class="errors.departamento ? 'error' : ''" class="input-field"
                         onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor='#D1DCE5'"
                         :style="!form.paisId ? 'opacity:.5;cursor:not-allowed;' : ''">
                   <option value="">Seleccionar...</option>
@@ -352,12 +455,13 @@
                     <option :value="d.nombre" x-text="d.nombre"></option>
                   </template>
                 </select>
+                <p x-show="errors.departamento" x-text="errors.departamento" class="text-xs mt-1.5" style="color:#EF4444;"></p>
               </div>
 
               <div>
-                <label class="input-label">Ciudad</label>
+                <label class="input-label">Ciudad <span style="color:#EF4444;">*</span></label>
                 <select x-model="form.ciudad"
-                        :disabled="!form.departamento" class="input-field"
+                        :disabled="!form.departamento" :class="errors.ciudad ? 'error' : ''" class="input-field"
                         onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor='#D1DCE5'"
                         :style="!form.departamento ? 'opacity:.5;cursor:not-allowed;' : ''">
                   <option value="">Seleccionar...</option>
@@ -365,6 +469,7 @@
                     <option :value="c.nombre" x-text="c.nombre"></option>
                   </template>
                 </select>
+                <p x-show="errors.ciudad" x-text="errors.ciudad" class="text-xs mt-1.5" style="color:#EF4444;"></p>
               </div>
 
               <div>
@@ -376,6 +481,37 @@
                        onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
                 <p x-show="errors.diaCierreContable" x-text="errors.diaCierreContable" class="text-xs mt-1.5" style="color:#EF4444;"></p>
                 <p x-show="!errors.diaCierreContable" class="text-xs mt-1" style="color:#9CA3AF;">Día del mes para el cierre contable (opcional)</p>
+              </div>
+
+              <div class="md:col-span-2">
+                <label class="input-label">Correo de la empresa <span style="color:#EF4444;">*</span></label>
+                <input type="email" x-model="form.emailEmpresa" :class="errors.emailEmpresa ? 'error' : ''" class="input-field"
+                       placeholder="contacto@empresa.com" maxlength="120"
+                       onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                <p x-show="errors.emailEmpresa" x-text="errors.emailEmpresa" class="text-xs mt-1.5" style="color:#EF4444;"></p>
+              </div>
+
+              <div class="md:col-span-2">
+                <div class="flex items-start gap-3 p-4 rounded-lg" style="background-color:#F4F7FA;border:1px solid #D1DCE5;">
+                  <button type="button" @click="form.mismoEmailFacturacion = !form.mismoEmailFacturacion;
+                                          if (form.mismoEmailFacturacion) form.emailFacturacion = form.emailEmpresa;"
+                          class="w-5 h-5 rounded flex-shrink-0 flex items-center justify-center border-2 mt-0.5 transition-colors"
+                          :style="form.mismoEmailFacturacion ? 'background-color:#4A7FA5;border-color:#4A7FA5;' : 'background:white;border-color:#D1DCE5;'">
+                    <svg x-show="form.mismoEmailFacturacion" class="w-3 h-3" fill="none" stroke="white" viewBox="0 0 24 24" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  </button>
+                  <div>
+                    <p class="text-sm font-medium" style="color:#1A2B3C;">Usar el mismo correo para facturación</p>
+                    <p class="text-xs mt-0.5" style="color:#6B7280;">Copia el correo de la empresa al campo de facturación (editable después).</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="md:col-span-2">
+                <label class="input-label">Correo de facturación <span style="color:#EF4444;">*</span></label>
+                <input type="email" x-model="form.emailFacturacion" :class="errors.emailFacturacion ? 'error' : ''" class="input-field"
+                       placeholder="facturacion@empresa.com" maxlength="120"
+                       onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                <p x-show="errors.emailFacturacion" x-text="errors.emailFacturacion" class="text-xs mt-1.5" style="color:#EF4444;"></p>
               </div>
 
             </div>
