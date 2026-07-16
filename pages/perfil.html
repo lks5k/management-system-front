@@ -34,10 +34,12 @@
     },
     validate() {
       this.errors = {};
+      if (!this.form.passwordActual || !this.form.passwordActual.trim())
+        this.errors.passwordActual = 'Debes ingresar tu contraseña actual';
       if (!this.form.passwordNuevo)
         this.errors.passwordNuevo = 'La nueva contraseña es obligatoria';
-      else if (this.form.passwordNuevo.length < 8)
-        this.errors.passwordNuevo = 'Mínimo 8 caracteres';
+      else if (this.form.passwordNuevo.length < 10)
+        this.errors.passwordNuevo = 'Mínimo 10 caracteres';
       else if (this.form.passwordNuevo.length > 100)
         this.errors.passwordNuevo = 'Máximo 100 caracteres';
       if (!this.form.confirmarPassword)
@@ -214,7 +216,7 @@
         <div class="bg-white rounded-xl" style="border:1px solid #D1DCE5;">
           <div class="px-6 py-4" style="border-bottom:1px solid #D1DCE5;">
             <h2 class="text-sm font-semibold" style="color:#1A2B3C;">Cambiar contraseña</h2>
-            <p class="text-xs mt-0.5" style="color:#6B7280;">La nueva contraseña debe tener al menos 8 caracteres.</p>
+            <p class="text-xs mt-0.5" style="color:#6B7280;">La nueva contraseña debe tener al menos 10 caracteres.</p>
           </div>
           <div class="p-6 space-y-4">
 
@@ -240,18 +242,18 @@
 
             <!-- Contraseña actual -->
             <div>
-              <label class="input-label">Contraseña actual
-                <span class="font-normal" style="color:#9CA3AF;">(requerida si el backend lo exige)</span>
+              <label class="input-label">Contraseña actual <span style="color:#EF4444;">*</span>
               </label>
               <div class="relative">
                 <input :type="showPasswordActual ? 'text' : 'password'"
                        x-model="form.passwordActual"
                        class="input-field pr-10"
+                       :class="errors.passwordActual ? 'border-red-400' : ''"
                        placeholder="Tu contraseña actual"
                        autocomplete="current-password"
-                       @input="error = ''; success = false;"
+                       @input="errors.passwordActual = ''; error = ''; success = false;"
                        onfocus="this.style.borderColor='#4A7FA5'"
-                       onblur="this.style.borderColor='#D1DCE5'">
+                       onblur="this.style.borderColor=errors.passwordActual ? '#F87171' : '#D1DCE5'">
                 <button type="button"
                         @click="showPasswordActual = !showPasswordActual"
                         class="absolute inset-y-0 right-3 flex items-center"
@@ -264,6 +266,8 @@
                   </svg>
                 </button>
               </div>
+              <p x-show="errors.passwordActual" x-text="errors.passwordActual"
+                 class="text-xs mt-1.5" style="color:#EF4444;"></p>
             </div>
 
             <!-- Nueva contraseña -->
@@ -274,7 +278,8 @@
                        x-model="form.passwordNuevo"
                        class="input-field pr-10"
                        :class="errors.passwordNuevo ? 'border-red-400' : ''"
-                       placeholder="Mínimo 8 caracteres"
+                       placeholder="Mínimo 10 caracteres"
+                       minlength="10"
                        maxlength="100"
                        autocomplete="new-password"
                        @input="errors.passwordNuevo = ''; error = ''; success = false;"
