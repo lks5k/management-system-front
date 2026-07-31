@@ -30,10 +30,18 @@
       cargo: '',
       telefono: '',
       esFacturacion: false,
-      emailPrincipal: '',
-      emailSecundario: ''
+      emails: [{ email: '', esPrincipal: true }]
     },
     errors: {},
+    agregarEmail() {
+      this.form.emails.push({ email: '', esPrincipal: false });
+    },
+    quitarEmail(idx) {
+      if (this.form.emails.length > 1) this.form.emails.splice(idx, 1);
+    },
+    marcarPrincipal(idx) {
+      this.form.emails.forEach((em, i) => { em.esPrincipal = (i === idx); });
+    },
     validate() {
       this.errors = {};
       if (!this.form.empresaId) this.errors.empresa = 'Seleccione una empresa';
@@ -41,25 +49,33 @@
       else if (this.form.nombre.trim().length > 120) this.errors.nombre = 'Máximo 120 caracteres';
       if (this.form.cargo && this.form.cargo.length > 100) this.errors.cargo = 'Máximo 100 caracteres';
       if (this.form.telefono && this.form.telefono.length > 30) this.errors.telefono = 'Máximo 30 caracteres';
-      if (!this.form.emailPrincipal.trim()) this.errors.emailPrincipal = 'El correo es requerido';
-      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.form.emailPrincipal))
-        this.errors.emailPrincipal = 'Formato de correo inválido (RN-05)';
-      if (this.form.emailSecundario.trim() &&
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.form.emailSecundario.trim()))
-        this.errors.emailSecundario = 'Formato de correo secundario inválido';
+
+      const emailErrors = {};
+      this.form.emails.forEach((em, idx) => {
+        const valor = (em.email || '').trim();
+        if (!valor) emailErrors[idx] = 'El correo es requerido';
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor))
+          emailErrors[idx] = 'Formato de correo inválido (RN-03)';
+      });
+      if (Object.keys(emailErrors).length > 0) this.errors.emails = emailErrors;
+
+      if (this.form.emails.length > 1) {
+        const principales = this.form.emails.filter(em => em.esPrincipal).length;
+        if (principales !== 1) this.errors.emailsPrincipal = 'Debe marcar exactamente un correo como principal';
+      }
+
       return Object.keys(this.errors).length === 0;
     },
     buildRequest() {
-      const emails = [{ email: this.form.emailPrincipal, esPrincipal: true }];
-      if (this.form.emailSecundario.trim()) {
-        emails.push({ email: this.form.emailSecundario, esPrincipal: false });
-      }
       return {
         nombre: this.form.nombre,
         cargo:  this.form.cargo || null,
         telefono: this.form.telefono || null,
         esFacturacion: this.form.esFacturacion,
-        emails
+        emails: this.form.emails.map(em => ({
+          email: em.email.trim(),
+          esPrincipal: this.form.emails.length > 1 ? em.esPrincipal : true
+        }))
       };
     },
     async save() {
@@ -97,16 +113,16 @@
         this.isEdit = true;
         try {
           const c = await ImsasContactos.obtener(this.contactoId);
-          const principal = (c.emails || []).find(e => e.esPrincipal) || c.emails?.[0];
-          const secundario = (c.emails || []).find(e => !e.esPrincipal);
+          const emails = (c.emails && c.emails.length > 0)
+            ? c.emails.map(e => ({ email: e.email, esPrincipal: !!e.esPrincipal }))
+            : [{ email: '', esPrincipal: true }];
           this.form = {
-            empresaId:       c.empresaId,
-            nombre:          c.nombre,
-            cargo:           c.cargo || '',
-            telefono:        c.telefono || '',
-            esFacturacion:   c.esFacturacion,
-            emailPrincipal:  principal?.email  || '',
-            emailSecundario: secundario?.email || ''
+            empresaId:     c.empresaId,
+            nombre:        c.nombre,
+            cargo:         c.cargo || '',
+            telefono:      c.telefono || '',
+            esFacturacion: c.esFacturacion,
+            emails
           };
         } catch (err) {
           this.error = imsasErrorMsg(err);
@@ -238,23 +254,34 @@
                 <p x-show="errors.cargo" x-text="errors.cargo" class="text-xs mt-1.5" style="color:#EF4444;"></p>
               </div>
 
-              <!-- Correo principal -->
-              <div>
-                <label class="input-label">Correo principal <span style="color:#EF4444;">*</span></label>
-                <input type="email" x-model="form.emailPrincipal" :class="errors.emailPrincipal ? 'error' : ''" class="input-field"
-                       placeholder="nombre@empresa.com"
-                       onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
-                <p x-show="errors.emailPrincipal" x-text="errors.emailPrincipal" class="text-xs mt-1.5" style="color:#EF4444;"></p>
-              </div>
-
-              <!-- Correo secundario -->
-              <div>
-                <label class="input-label">Correo secundario</label>
-                <input type="email" x-model="form.emailSecundario" :class="errors.emailSecundario ? 'error' : ''" class="input-field"
-                       placeholder="Opcional"
-                       onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
-                <p x-show="errors.emailSecundario" x-text="errors.emailSecundario"
-                   class="text-xs mt-1.5" style="color:#EF4444;"></p>
+              <!-- Correos (lista dinámica) -->
+              <div class="md:col-span-2">
+                <label class="input-label">Correos electrónicos <span style="color:#EF4444;">*</span></label>
+                <template x-for="(em, idx) in form.emails" :key="idx">
+                  <div class="flex items-start gap-2 mb-2">
+                    <div class="flex-1">
+                      <input type="email" x-model="em.email" :class="errors.emails && errors.emails[idx] ? 'error' : ''" class="input-field"
+                             placeholder="nombre@empresa.com"
+                             onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
+                      <p x-show="errors.emails && errors.emails[idx]" x-text="errors.emails && errors.emails[idx]" class="text-xs mt-1.5" style="color:#EF4444;"></p>
+                    </div>
+                    <button type="button" x-show="form.emails.length > 1" @click="marcarPrincipal(idx)"
+                            class="p-2 rounded-lg flex-shrink-0"
+                            :style="em.esPrincipal ? 'background-color:#4A7FA5;border:1px solid #4A7FA5;' : 'background:white;border:1px solid #D1DCE5;'"
+                            title="Marcar como principal">
+                      <svg class="w-4 h-4" fill="none" :stroke="em.esPrincipal ? 'white' : '#6B7280'" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>
+                    </button>
+                    <button type="button" x-show="form.emails.length > 1" @click="quitarEmail(idx)"
+                            class="p-2 rounded-lg flex-shrink-0" style="background:white;color:#EF4444;border:1px solid #D1DCE5;" title="Quitar correo">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                  </div>
+                </template>
+                <p x-show="errors.emailsPrincipal" x-text="errors.emailsPrincipal" class="text-xs mb-2" style="color:#EF4444;"></p>
+                <button type="button" @click="agregarEmail()" class="text-xs font-medium inline-flex items-center gap-1" style="color:#4A7FA5;">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                  Agregar correo
+                </button>
               </div>
 
               <!-- Teléfono -->
