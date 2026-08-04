@@ -26,6 +26,7 @@
     error: '',
     errors: {},
     form: { nombre: '' },
+    similares: [],
     empresasList: [],
     empresaSelId: '',
     async init() {
@@ -59,16 +60,28 @@
       else if (this.form.nombre.trim().length > 120) this.errors.nombre = 'Máximo 120 caracteres';
       return Object.keys(this.errors).length === 0;
     },
-    async save() {
+    async save(confirmarSimilar = false) {
       if (!this.validate()) return;
       this.saving = true;
       this.error = '';
+      this.similares = [];
       try {
+        const payload = { nombre: this.form.nombre.trim(), confirmarSimilar };
+        let resultado;
         if (this.editMode) {
-          await ImsasMarcas.actualizar(this.marcaId, { nombre: this.form.nombre.trim() });
+          resultado = await ImsasMarcas.actualizar(this.marcaId, payload);
         } else {
-          await ImsasMarcas.crear(this.empresaSelId, { nombre: this.form.nombre.trim() });
+          resultado = await ImsasMarcas.crear(this.empresaSelId, payload);
         }
+
+        // RN-11b: el backend responde 200 con un array de similares (no un objeto
+        // Marca) cuando el nombre es parecido a uno existente y no se confirmó
+        // el guardado — se distingue por la FORMA de `data`, no por el status.
+        if (Array.isArray(resultado)) {
+          this.similares = resultado;
+          return;
+        }
+
         this.saved = true;
         setTimeout(() => window.location.href = 'marcas.html', 1400);
       } catch (err) {
@@ -80,6 +93,10 @@
       } finally {
         this.saving = false;
       }
+    },
+    seleccionarSimilar(nombre) {
+      this.form.nombre = nombre;
+      this.similares = [];
     }
   }">
 
@@ -188,18 +205,37 @@
               <!-- Nombre -->
               <div>
                 <label class="input-label">Nombre de la marca <span style="color:#EF4444;">*</span></label>
-                <input type="text" x-model="form.nombre"
+                <input type="text" x-model="form.nombre" @input="similares = []"
                        :class="errors.nombre ? 'error' : ''" class="input-field"
                        placeholder="Ej: HONDA, VÉLEZ, POLO CLUB..." maxlength="120"
                        onfocus="this.style.borderColor='#4A7FA5'" onblur="this.style.borderColor=this.classList.contains('error')?'#EF4444':'#D1DCE5'">
                 <p x-show="errors.nombre" x-text="errors.nombre" class="text-xs mt-1.5" style="color:#EF4444;"></p>
 
-                <!-- Warning 409: duplicado (RN-11) -->
+                <!-- Warning 409: duplicado exacto (RN-11) — bloqueo duro -->
                 <div x-show="errors.nombre && errors.nombre.includes('409') || errors.nombre && errors.nombre.includes('RN-11')" x-cloak x-transition class="mt-3 p-3.5 rounded-lg" style="background-color:#FFFBEB;border:1px solid #FDE68A;">
                   <div class="flex items-start gap-2">
                     <svg class="w-4 h-4 flex-shrink-0 mt-0.5" style="color:#D97706;" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     <p class="text-xs" style="color:#92400E;">El backend detectó una marca duplicada para esta empresa.</p>
                   </div>
+                </div>
+
+                <!-- Advertencia RN-11b: nombre parecido a uno existente — informativa, no bloqueante -->
+                <div x-show="similares.length > 0" x-cloak x-transition class="mt-3 p-3.5 rounded-lg" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
+                  <div class="flex items-start gap-2 mb-3">
+                    <svg class="w-4 h-4 flex-shrink-0 mt-0.5" style="color:#2563EB;" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <p class="text-xs" style="color:#1E40AF;">Ya existen marcas con nombre parecido en esta empresa. Puede que hayas cometido un error de tipeo — haz clic para autocompletar, o crea el nombre tal cual lo escribiste.</p>
+                  </div>
+                  <div class="flex flex-wrap gap-2 mb-3">
+                    <template x-for="s in similares" :key="s.id">
+                      <button type="button" @click="seleccionarSimilar(s.nombre)"
+                              class="px-3 py-1 rounded-full text-xs font-medium"
+                              style="background-color:white;color:#1E40AF;border:1px solid #93C5FD;"
+                              x-text="s.nombre"></button>
+                    </template>
+                  </div>
+                  <button type="button" @click="save(true)" :disabled="saving"
+                          class="text-xs font-medium underline" style="color:#2563EB;"
+                          x-text="'Crear &quot;' + form.nombre.trim() + '&quot; de todos modos'"></button>
                 </div>
               </div>
 
