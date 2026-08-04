@@ -107,6 +107,11 @@ async function imsasApi(path, options = {}) {
     return null;
   }
 
+  // 204/205: éxito sin body por definición HTTP (ej. DELETE) — no hay `data` que parsear.
+  if (response.status === 204 || response.status === 205) {
+    return null;
+  }
+
   let body;
   try {
     body = await response.json();
